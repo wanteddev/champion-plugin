@@ -30,7 +30,7 @@ description: AX 챔피언 — 전 직군(비개발 포함) AX 교육 에이전�
 - **토큰 받기**: 아래 "## 토큰" 참조. 이 문서에서 `${CHAMPION_TOKEN}`는 **`~/.claude/champion.json`의 `token`**을 뜻한다(복붙 없이 기기 연결로 받아 저장).
 - 호출(Bash). 개행이 든 message는 payload를 파일로 저장해 `-d @파일`로 보낸다:
 ```bash
-# payload.json 예: {"message":"STATE:{\"stage\":\"greet_level\",\"task\":\"\",\"level\":\"\",\"reframe\":\"\",\"tool\":\"\"}\nUSER: (세션 시작)"}
+# payload.json 예: {"message":"STATE:{\"stage\":\"greet_level\",\"task\":\"\",\"level\":\"\",\"reframe\":\"\",\"tool\":\"\",\"done_actions\":[],\"decisions\":{}}\nUSER: (세션 시작)"}
 curl -s -X POST "${CHAMPION_API_BASE:-https://champion.lab.wanted.co.kr}/brain" \
   -H "Authorization: Bearer ${CHAMPION_TOKEN}" \
   -H "Content-Type: application/json" \
@@ -40,14 +40,15 @@ curl -s -X POST "${CHAMPION_API_BASE:-https://champion.lab.wanted.co.kr}/brain" 
 
 ### message 형식(프록시에 담아 보내는 두뇌 입력)
 ```
-STATE:{"stage":"...","task":...,"level":...,"reframe":...,"tool":...}
+STATE:{"stage":"...","task":...,"level":...,"reframe":...,"tool":...,"done_actions":[...],"decisions":{...}}
 USER: <교육생이 방금 한 말>
 ACTION_RESULT:{"action":"...","ok":true,"detail":"..."}   // 직전에 action을 수행했을 때만
 ```
 
 ### STATE 규칙
-- 첫 턴: `STATE:{"stage":"greet_level","task":"","level":"","reframe":"","tool":""}`.
-- 이후 매 호출, 두뇌 응답의 `stage`/`task`/`level`/`reframe`/`tool`을 그대로 **다음 STATE로 보존**(두뇌는 무상태). 이 스킬이 상태를 기억하는 유일한 방법.
+- 첫 턴: `STATE:{"stage":"greet_level","task":"","level":"","reframe":"","tool":"","done_actions":[],"decisions":{}}`.
+- 이후 매 호출, `stage`/`task`/`level`/`reframe`/`tool`/`done_actions`/`decisions` **7개 키를 하나도 빠뜨리지 말고 매 턴 실어 보낸다**(두뇌는 무상태 — 이 스킬이 상태를 기억하는 유일한 방법). 특히 `done_actions`(끝난 연결·배포)와 `decisions`(교육생이 정한 규칙·형식·기준)가 빠지면 두뇌가 같은 걸 다시 묻거나 다시 연결하는 루프가 생긴다.
+- **두뇌는 `done_actions`·`decisions`를 입력에서 읽기만 하고 응답에는 다시 넣지 않는다**(출력 스키마가 9개 키로 고정). 따라서 이 둘은 **이 스킬이 직접 소유·갱신**한다: 직전 STATE 값을 유지하면서 (a) 로컬 액션이 ok로 끝나면 그 action 이름을 `done_actions`에 추가, (b) 교육생이 규칙·출력 형식·기준·연결 대상 등을 한 번 정하면 `decisions`에 `{"짧은키":"정한 값"}`으로 추가(예: `{"출력형식":"핵심3·결정·할일 불릿"}`). `stage`/`task`/`level`/`reframe`/`tool`은 두뇌 응답값으로 갱신한다.
 - `AskUserQuestion`에서 고른 값(또는 자유 입력)을 그 턴 `USER:`에 넣는다.
 
 ## 토큰 (본인 확인 — 복붙 없는 기기 연결, device-flow)
@@ -78,12 +79,12 @@ ACTION_RESULT:{"action":"...","ok":true,"detail":"..."}   // 직전에 action을
 
 ## 응답 처리
 `/brain` 응답 JSON: `{content, tokens, used, remaining, limit, upstream_status}`.
-- `content`: 두뇌 출력 **JSON 문자열**. 파싱 → `message, stage, task, level, reframe, tool, options, action, mode`.
+- `content`: 두뇌 출력 **JSON 문자열**. 파싱 → `message, stage, task, level, reframe, tool, options, action, mode`. (두뇌는 `done_actions`·`decisions`를 돌려주지 않으니 이 둘은 위 STATE 규칙대로 이 스킬이 직접 이어서 관리한다.)
   - `message`: 교육생에게 전달한다. **교육생 언어가 한국어가 아니면**(두뇌 message는 한국어로 옴) 그 언어로 자연스럽게 **옮겨서** 전달한다. 두뇌는 교육 판단만, **언어 현지화는 이 스킬이 edge에서** 한다(브레인은 손대지 않는다).
   - `options`(있으면): `AskUserQuestion`으로 클릭하게. 비었으면 자유 입력. **표시 문구도 교육생 언어로 옮긴다**(고른 값은 다음 `USER:`에 담아 보내면 두뇌가 어떤 언어든 이해한다). `stage`/`action`/`mode` 같은 상태·enum은 번역하지 않는다.
   - `mode=explain_simply`: 두뇌가 쉽게 다시 설명한 것 — 그대로 전하고 흐름을 이어간다.
-  - `action`: 비어 있지 않으면 **로컬 액션 수행**(아래), 결과를 `ACTION_RESULT`로 다음 호출에 실어 보낸다.
-  - 상태 키들: 다음 STATE로 보존.
+  - `action`: 비어 있지 않으면 **로컬 액션 수행**(아래), 결과를 `ACTION_RESULT`로 다음 호출에 실어 보낸다. **단, 그 action이 이미 `done_actions`에 있으면 다시 수행하지 않는다** — 재실행 없이 `ACTION_RESULT:{"action":"...","ok":true,"detail":"이미 완료됨"}`만 되먹여 두뇌를 다음 걸음으로 보낸다(루프 차단). 액션이 ok로 끝나면 그 이름을 `done_actions`에 반영한다.
+  - 상태 키들: `stage`/`task`/`level`/`reframe`/`tool`/`done_actions`/`decisions` 모두 다음 STATE로 보존.
 - `used`/`remaining`: 교육생 토큰 사용량. remaining이 적으면 가볍게 알린다(교육생에겐 토큰 용어 대신 "오늘 사용량" 정도로).
 - `content` 파싱 실패: message만 전하고 없는 상태 키는 직전 STATE 유지.
 - **429** `quota_exceeded`: "오늘 쓸 수 있는 양을 다 썼어요. 내일 다시 하거나 운영자에게 알려 주세요"로 쉽게 안내.
