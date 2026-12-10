@@ -7,11 +7,11 @@
 Claude Code(데스크톱 앱 또는 CLI)에서:
 
 ```
-/plugin install champion --marketplace bokkeelee/champion-plugin
+/plugin install champion --marketplace wanteddev/champion-plugin
 ```
 
 - 설치 한 번으로 `champion` 스킬 + 첫 실행 안내가 함께 켜집니다.
-- (현재 저장소는 private입니다. 설치하려면 GitHub에서 저장소 접근 권한과 로컬 `gh` 로그인이 필요합니다. 공개 전환 시 초대 없이 바로 설치됩니다.)
+- (저장소는 wanteddev 조직의 **internal** 저장소입니다. wanteddev 조직 멤버면 로컬 `gh` 로그인 후 바로 설치할 수 있습니다. 외부에는 공개되지 않습니다.)
 
 ## 2. 시작
 
