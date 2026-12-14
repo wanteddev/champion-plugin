@@ -1,6 +1,6 @@
 {
   "name": "champion-marketplace",
-  "owner": { "name": "BK", "email": "bokkee.lee@wantedlab.com" },
+  "owner": { "name": "Wanted AX" },
   "plugins": [
     {
       "name": "champion",
